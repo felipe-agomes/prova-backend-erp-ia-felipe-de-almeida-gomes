@@ -24,7 +24,7 @@ class ProdutosResponse(BaseModel):
     data_atualizacao: datetime
 
 
-class PaginationResponse(BaseModel):
+class PaginacaoResponse(BaseModel):
     itens: list[ProdutosResponse]
     total: int
     pagina: int
@@ -41,7 +41,7 @@ async def get_produtos(
     preco_max: Annotated[Decimal | None, Query(ge=0)] = None,
     estoque_min: Annotated[int | None, Query(ge=0)] = None,
     estoque_max: Annotated[int | None, Query(ge=0)] = None,
-) -> PaginationResponse:
+) -> PaginacaoResponse:
     if preco_min is not None and preco_max is not None and preco_min > preco_max:
         raise HTTPException(status_code=422, detail="preco_min não pode ser maior que preco_max")
 
@@ -61,7 +61,7 @@ async def get_produtos(
 
     itens = [ProdutosResponse.model_validate(item) for item in pagina_produtos.itens]
 
-    return PaginationResponse(
+    return PaginacaoResponse(
         itens=itens,
         total=pagina_produtos.total,
         pagina=pagina,
