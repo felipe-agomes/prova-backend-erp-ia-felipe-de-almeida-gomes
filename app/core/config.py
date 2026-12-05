@@ -13,6 +13,10 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
+    jwt_secret: str = "change-me-generate-a-random-64-char-secret"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 30
+
     db_drivername: str = "postgresql+asyncpg"
     db_username: str = "erp"
     db_password: str = "erp"
