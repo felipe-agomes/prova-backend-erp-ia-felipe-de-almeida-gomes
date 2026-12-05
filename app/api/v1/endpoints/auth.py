@@ -8,7 +8,7 @@ from app.core.security import create_access_token, password_hash
 from app.db.repositories.usuario_repository import UsuarioRepository
 from app.db.session import get_session
 
-router = APIRouter(prefix="/auth")
+router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 class Login(BaseModel):
