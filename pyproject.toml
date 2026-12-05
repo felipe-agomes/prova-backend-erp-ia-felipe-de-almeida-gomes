@@ -26,15 +26,19 @@ dev = [
     "httpx>=0.27,<1.0",
     "ruff>=0.7,<1.0",
     "pyright>=1.1.414",
+    "pytest-asyncio>=1.5.0",
+    "aiosqlite>=0.22.1",
 ]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-q"
 testpaths = ["tests"]
+asyncio_mode = "auto"
 filterwarnings = [
     "ignore:The opentelemetry._logs module is deprecated",
     "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    "ignore:.*Decimal objects natively.*",
 ]
 
 [build-system]

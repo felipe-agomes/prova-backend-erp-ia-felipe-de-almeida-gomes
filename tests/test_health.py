@@ -1,15 +1,15 @@
-from fastapi.testclient import TestClient
+from httpx import AsyncClient
 
 
-def test_health(client: TestClient) -> None:
-    response = client.get("/health")
+async def test_health(client: AsyncClient) -> None:
+    response = await client.get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
 
-def test_health_live(client: TestClient) -> None:
-    response = client.get("/health/live")
+async def test_health_live(client: AsyncClient) -> None:
+    response = await client.get("/health/live")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
