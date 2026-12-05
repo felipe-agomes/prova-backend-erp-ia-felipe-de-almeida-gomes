@@ -27,7 +27,7 @@ async def login(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> TokenResponse:
     rep = UsuarioRepository(session)
-    usuario = await rep.find_usuario_by_email(req.email)
+    usuario = await rep.find_by_email(req.email)
 
     if usuario is None:
         raise HTTPException(

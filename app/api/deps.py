@@ -32,7 +32,7 @@ async def get_current_user(
         )
 
     rep = UsuarioRepository(session)
-    usuario = await rep.find_usuario_by_email(subject)
+    usuario = await rep.find_by_email(subject)
 
     if usuario is None:
         raise HTTPException(
