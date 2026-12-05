@@ -2,15 +2,50 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.db.models import Produto
 from app.db.repositories.produtos_repository import ProdutosRepository
 from app.db.session import get_session
 
 router = APIRouter(prefix="/produtos", tags=["produtos"], dependencies=[Depends(get_current_user)])
+
+
+def _validar_nome(nome: str) -> str:
+    nome = nome.strip()
+
+    if not nome:
+        raise ValueError("nome não pode ser vazio")
+
+    if nome.isdigit():
+        raise ValueError("nome não pode ser numérico")
+
+    return nome
+
+
+class ProdutoCreate(BaseModel):
+    nome: str
+    preco: Decimal = Field(ge=0)
+    quantidade_em_estoque: int = Field(default=0, ge=0)
+
+    @field_validator("nome")
+    @classmethod
+    def validar_nome(cls, nome: str) -> str:
+        return _validar_nome(nome)
+
+
+class ProdutoUpdate(BaseModel):
+    nome: str | None = None
+    preco: Decimal | None = Field(default=None, ge=0)
+    quantidade_em_estoque: int | None = Field(default=None, ge=0)
+
+    @field_validator("nome")
+    @classmethod
+    def validar_nome(cls, nome: str | None) -> str | None:
+        return None if nome is None else _validar_nome(nome)
 
 
 class ProdutosResponse(BaseModel):
@@ -67,3 +102,63 @@ async def get_produtos(
         pagina=pagina,
         tamanho=tamanho,
     )
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+async def criar_produto(
+    dados: ProdutoCreate,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ProdutosResponse:
+    rep = ProdutosRepository(session)
+    produto = await rep.create(Produto(**dados.model_dump()))
+
+    return ProdutosResponse.model_validate(produto)
+
+
+@router.get("/{produto_id}")
+async def obter_produto(
+    produto_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ProdutosResponse:
+    produto = await ProdutosRepository(session).find_by_id(produto_id)
+
+    if produto is None:
+        raise HTTPException(status_code=404, detail="Produto não encontrado")
+
+    return ProdutosResponse.model_validate(produto)
+
+
+@router.patch("/{produto_id}")
+async def atualizar_produto(
+    produto_id: int,
+    dados: ProdutoUpdate,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ProdutosResponse:
+    rep = ProdutosRepository(session)
+    produto = await rep.find_by_id(produto_id)
+
+    if produto is None:
+        raise HTTPException(status_code=404, detail="Produto não encontrado")
+
+    for campo, valor in dados.model_dump(exclude_unset=True, exclude_none=True).items():
+        setattr(produto, campo, valor)
+
+    produto = await rep.update(produto)
+
+    return ProdutosResponse.model_validate(produto)
+
+
+@router.delete("/{produto_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def deletar_produto(
+    produto_id: int,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> Response:
+    rep = ProdutosRepository(session)
+    produto = await rep.find_by_id(produto_id)
+
+    if produto is None:
+        raise HTTPException(status_code=404, detail="Produto não encontrado")
+
+    await rep.delete(produto)
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

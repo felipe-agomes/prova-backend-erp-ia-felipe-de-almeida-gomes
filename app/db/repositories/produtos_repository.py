@@ -18,6 +18,26 @@ class ProdutosRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def find_by_id(self, produto_id: int) -> Produto | None:
+        return await self.session.get(Produto, produto_id)
+
+    async def create(self, produto: Produto) -> Produto:
+        self.session.add(produto)
+        await self.session.commit()
+        await self.session.refresh(produto)
+
+        return produto
+
+    async def update(self, produto: Produto) -> Produto:
+        await self.session.commit()
+        await self.session.refresh(produto)
+
+        return produto
+
+    async def delete(self, produto: Produto) -> None:
+        await self.session.delete(produto)
+        await self.session.commit()
+
     async def listar(
         self,
         pagina: int | None = None,
