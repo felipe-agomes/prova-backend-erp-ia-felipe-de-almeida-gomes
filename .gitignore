@@ -29,6 +29,9 @@ htmlcov/
 .DS_Store
 *:Zone.Identifier
 
+# Workbench local
+app/dev.py
+
 # Local data
 *.db
 *.sqlite3
