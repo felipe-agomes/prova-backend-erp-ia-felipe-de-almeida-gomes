@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := check
-.PHONY: install dev lint format typecheck test check
+.PHONY: install dev lint format typecheck test check migrate seed
 
 install:
 	uv sync --locked
@@ -20,3 +20,9 @@ test:
 	uv run pytest
 
 check: lint typecheck test
+
+migrate:
+	uv run alembic upgrade head
+
+seed:
+	uv run python -m scripts.seed
