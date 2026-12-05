@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -14,6 +14,8 @@ router = APIRouter(prefix="/produtos", tags=["produtos"], dependencies=[Depends(
 
 
 class ProdutosResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     data_criacao: datetime
     quantidade_em_estoque: int
@@ -57,21 +59,10 @@ async def get_produtos(
         estoque_max=estoque_max,
     )
 
-    paginacao_itens = []
-    for item in pagina_produtos.itens:
-        paginacao_itens.append(
-            ProdutosResponse(
-                id=item.id,
-                data_criacao=item.data_criacao,
-                quantidade_em_estoque=item.quantidade_em_estoque,
-                nome=item.nome,
-                preco=item.preco,
-                data_atualizacao=item.data_atualizacao,
-            )
-        )
+    itens = [ProdutosResponse.model_validate(item) for item in pagina_produtos.itens]
 
     return PaginationResponse(
-        itens=paginacao_itens,
+        itens=itens,
         total=pagina_produtos.total,
         pagina=pagina,
         tamanho=tamanho,
