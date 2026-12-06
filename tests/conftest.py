@@ -14,6 +14,14 @@ from app.db.session import get_session
 from app.main import app
 
 
+class FakeArq:
+    def __init__(self) -> None:
+        self.jobs: list[tuple[str, tuple, dict]] = []
+
+    async def enqueue_job(self, name: str, *args, **kwargs) -> None:
+        self.jobs.append((name, args, kwargs))
+
+
 @pytest.fixture(autouse=True)
 async def fake_redis():
     fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
@@ -22,6 +30,14 @@ async def fake_redis():
     yield fake
 
     await fake.aclose()
+
+
+@pytest.fixture(autouse=True)
+async def fake_arq():
+    fake = FakeArq()
+    app.state.arq = fake
+
+    yield fake
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
 from typing import Annotated
 
 import redis.asyncio as redis
+from arq.connections import ArqRedis
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,10 @@ bearer = HTTPBearer(auto_error=False)
 
 def get_redis(request: Request) -> redis.Redis:
     return request.app.state.redis
+
+
+def get_arq(request: Request) -> ArqRedis:
+    return request.app.state.arq
 
 
 async def get_current_user(

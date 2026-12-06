@@ -51,7 +51,11 @@ async def test_faixa_invalida(client: AsyncClient, headers: dict[str, str]) -> N
     assert response.status_code == 422
 
 
-async def test_criar_e_buscar_produto(client: AsyncClient, headers: dict[str, str]) -> None:
+async def test_criar_e_buscar_produto(
+    client: AsyncClient,
+    headers: dict[str, str],
+    fake_arq,
+) -> None:
     response = await client.post(
         "/produtos",
         headers=headers,
@@ -63,6 +67,7 @@ async def test_criar_e_buscar_produto(client: AsyncClient, headers: dict[str, st
     assert produto["nome"] == "Monitor 24 polegadas"
     assert float(produto["preco"]) == 699.0
     assert produto["quantidade_em_estoque"] == 3
+    assert fake_arq.jobs == [("verificar_estoque_baixo", (produto["id"],), {})]
 
     response = await client.get(f"/produtos/{produto['id']}", headers=headers)
 
@@ -70,13 +75,18 @@ async def test_criar_e_buscar_produto(client: AsyncClient, headers: dict[str, st
     assert response.json()["id"] == produto["id"]
 
 
-async def test_atualizar_produto(client: AsyncClient, headers: dict[str, str]) -> None:
+async def test_atualizar_produto(
+    client: AsyncClient,
+    headers: dict[str, str],
+    fake_arq,
+) -> None:
     response = await client.post(
         "/produtos",
         headers=headers,
         json={"nome": "Produto Teste", "preco": "10.00", "quantidade_em_estoque": 1},
     )
     produto_id = response.json()["id"]
+    fake_arq.jobs.clear()
 
     response = await client.patch(
         f"/produtos/{produto_id}",
@@ -87,6 +97,7 @@ async def test_atualizar_produto(client: AsyncClient, headers: dict[str, str]) -
     assert response.status_code == 200
     assert response.json()["quantidade_em_estoque"] == 42
     assert response.json()["nome"] == "Produto Teste"
+    assert fake_arq.jobs == [("verificar_estoque_baixo", (produto_id,), {})]
 
 
 async def test_deletar_produto(client: AsyncClient, headers: dict[str, str]) -> None:

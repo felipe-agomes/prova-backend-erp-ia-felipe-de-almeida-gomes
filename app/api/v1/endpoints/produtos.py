@@ -3,11 +3,12 @@ from decimal import Decimal
 from typing import Annotated
 
 import redis.asyncio as redis
+from arq.connections import ArqRedis
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_redis
+from app.api.deps import get_arq, get_current_user, get_redis
 from app.core import cache
 from app.core.config import get_settings
 from app.db.models import Produto
@@ -117,9 +118,12 @@ async def get_produtos(
 async def criar_produto(
     dados: ProdutoCreate,
     session: Annotated[AsyncSession, Depends(get_session)],
+    arq: Annotated[ArqRedis, Depends(get_arq)],
 ) -> ProdutosResponse:
     rep = ProdutosRepository(session)
     produto = await rep.create(Produto(**dados.model_dump()))
+
+    await arq.enqueue_job("verificar_estoque_baixo", produto.id)
 
     return ProdutosResponse.model_validate(produto)
 
@@ -152,6 +156,7 @@ async def atualizar_produto(
     dados: ProdutoUpdate,
     session: Annotated[AsyncSession, Depends(get_session)],
     redis_client: Annotated[redis.Redis, Depends(get_redis)],
+    arq: Annotated[ArqRedis, Depends(get_arq)],
 ) -> ProdutosResponse:
     rep = ProdutosRepository(session)
     produto = await rep.find_by_id(produto_id)
@@ -164,6 +169,9 @@ async def atualizar_produto(
 
     produto = await rep.update(produto)
     await cache.delete_json(redis_client, _chave_produto(produto_id))
+
+    if "quantidade_em_estoque" in dados.model_dump(exclude_unset=True):
+        await arq.enqueue_job("verificar_estoque_baixo", produto.id)
 
     return ProdutosResponse.model_validate(produto)
 
