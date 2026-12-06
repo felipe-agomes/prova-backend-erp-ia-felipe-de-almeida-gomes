@@ -64,7 +64,7 @@ O PDF tem 7 partes e 11 questões — a numeração pula a Questão 5.
 | 1 | Q1 | Arquitetura de microsserviços | ✅ Documentada |
 | 1 | Q2 | Estrutura de camadas | ✅ Documentada |
 | 2 | Q3 | asyncio × threading × multiprocessing | ✅ Documentada |
-| 2 | Q4 | Consulta paralela com timeout e retry | Pendente |
+| 2 | Q4 | Consulta paralela com timeout e retry | ✅ Implementado |
 | 3 | Q6 | CRUD, JWT, filtros, cache e worker | ✅ Implementado |
 | 4 | Q7 | Docker e orquestração | ✅ Implementado |
 | 5 | Q8 | Agente determinístico sem LLM | Pendente |
@@ -374,7 +374,48 @@ ou processamento de imagens.
 
 ### Q4 — Consulta paralela com timeout e retry
 
-Pendente de implementação.
+Endpoint implementado: `GET /agregacao/produtos/{produto_id}/visao`.
+
+Ele consulta três fontes simuladas — `estoque-service`, `financeiro-service` e
+`cliente-service` — com latências diferentes. As três rodam ao mesmo tempo com
+`asyncio.gather`.
+
+Cada fonte executa dentro do helper `com_resiliencia` (`app/integrations/resiliencia.py`),
+que:
+
+- aplica timeout individual de 1,5s por tentativa (`asyncio.timeout`);
+- faz até 2 tentativas, com backoff de 0,2s;
+- repete apenas em `TimeoutError`/`ConnectionError`;
+- nunca levanta exceção: devolve `{ok: true, dados}` ou `{ok: false, erro}`.
+
+Por isso uma fonte fora do ar não derruba a resposta. O endpoint devolve **200** mesmo com
+falha parcial:
+
+```json
+{
+  "produto_id": 1,
+  "completo": false,
+  "fontes": {
+    "estoque": {"ok": true, "dados": {"quantidade_em_estoque": 12}},
+    "financeiro": {"ok": false, "erro": "timeout"},
+    "cliente": {"ok": true, "dados": {"nome": "Cliente Exemplo"}}
+  }
+}
+```
+
+Para testar manualmente, o query param `simular_falha` derruba fontes específicas:
+
+```http
+GET /agregacao/produtos/1/visao?simular_falha=financeiro
+GET /agregacao/produtos/1/visao?simular_falha=estoque,financeiro,cliente
+```
+
+Código: `app/integrations/mock_services.py`, `app/integrations/resiliencia.py` e
+`app/api/v1/endpoints/agregacao.py`. Testes em `tests/test_agregacao.py` e
+`tests/test_resiliencia.py`.
+
+**Limitação:** as integrações são mocks. O endpoint demonstra concorrência, timeout, retry
+e degradação parcial, mas não consulta serviços reais nem cria pedidos.
 
 ---
 
