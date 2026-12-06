@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 from decimal import Decimal
 
+import fakeredis.aioredis
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -11,6 +12,16 @@ from app.db.base import Base
 from app.db.models import Produto, Usuario
 from app.db.session import get_session
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+async def fake_redis():
+    fake = fakeredis.aioredis.FakeRedis(decode_responses=True)
+    app.state.redis = fake
+
+    yield fake
+
+    await fake.aclose()
 
 
 @pytest.fixture

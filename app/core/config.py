@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -12,6 +13,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     redis_url: str = "redis://localhost:6379/0"
+    cache_ttl_seconds: int = Field(default=60, gt=0)
 
     jwt_secret: str = "change-me-generate-a-random-64-char-secret"
     jwt_algorithm: str = "HS256"

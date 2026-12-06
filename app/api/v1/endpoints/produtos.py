@@ -2,16 +2,25 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
+import redis.asyncio as redis
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_redis
+from app.core import cache
+from app.core.config import get_settings
 from app.db.models import Produto
 from app.db.repositories.produtos_repository import ProdutosRepository
 from app.db.session import get_session
 
 router = APIRouter(prefix="/produtos", tags=["produtos"], dependencies=[Depends(get_current_user)])
+
+ttl = get_settings().cache_ttl_seconds
+
+
+def _chave_produto(produto_id: int) -> str:
+    return f"api:produtos:{produto_id}"
 
 
 def _validar_nome(nome: str) -> str:
@@ -119,13 +128,22 @@ async def criar_produto(
 async def obter_produto(
     produto_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
+    redis_client: Annotated[redis.Redis, Depends(get_redis)],
 ) -> ProdutosResponse:
+    c_produto = await cache.get_json(redis_client, _chave_produto(produto_id))
+
+    if c_produto is not None:
+        return ProdutosResponse.model_validate_json(c_produto)
+
     produto = await ProdutosRepository(session).find_by_id(produto_id)
 
     if produto is None:
         raise HTTPException(status_code=404, detail="Produto não encontrado")
 
-    return ProdutosResponse.model_validate(produto)
+    response = ProdutosResponse.model_validate(produto)
+    await cache.set_json(redis_client, _chave_produto(response.id), response.model_dump_json(), ttl=ttl)
+
+    return response
 
 
 @router.patch("/{produto_id}")
@@ -133,6 +151,7 @@ async def atualizar_produto(
     produto_id: int,
     dados: ProdutoUpdate,
     session: Annotated[AsyncSession, Depends(get_session)],
+    redis_client: Annotated[redis.Redis, Depends(get_redis)],
 ) -> ProdutosResponse:
     rep = ProdutosRepository(session)
     produto = await rep.find_by_id(produto_id)
@@ -144,6 +163,7 @@ async def atualizar_produto(
         setattr(produto, campo, valor)
 
     produto = await rep.update(produto)
+    await cache.delete_json(redis_client, _chave_produto(produto_id))
 
     return ProdutosResponse.model_validate(produto)
 
@@ -152,6 +172,7 @@ async def atualizar_produto(
 async def deletar_produto(
     produto_id: int,
     session: Annotated[AsyncSession, Depends(get_session)],
+    redis_client: Annotated[redis.Redis, Depends(get_redis)],
 ) -> Response:
     rep = ProdutosRepository(session)
     produto = await rep.find_by_id(produto_id)
@@ -160,5 +181,6 @@ async def deletar_produto(
         raise HTTPException(status_code=404, detail="Produto não encontrado")
 
     await rep.delete(produto)
+    await cache.delete_json(redis_client, _chave_produto(produto_id))
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
