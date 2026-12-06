@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 30
 
+    low_stock_threshold: int = Field(default=10, ge=0)
+
     db_drivername: str = "postgresql+asyncpg"
     db_username: str = "erp"
     db_password: str = "erp"
