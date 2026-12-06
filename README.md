@@ -67,7 +67,7 @@ O PDF tem 7 partes e 11 questões — a numeração pula a Questão 5.
 | 2 | Q4 | Consulta paralela com timeout e retry | ✅ Implementado |
 | 3 | Q6 | CRUD, JWT, filtros, cache e worker | ✅ Implementado |
 | 4 | Q7 | Docker e orquestração | ✅ Implementado |
-| 5 | Q8 | Agente determinístico sem LLM | Pendente |
+| 5 | Q8 | Agente determinístico sem LLM | ✅ Implementado |
 | 5 | Q9 | LLM, function calling, MCP e guardrails | A preencher |
 | 6 | Q10 | Perfil e avaliação de Go | ✅ Documentada |
 | 7 | Q11 | Portfólio | A preencher (dados pessoais) |
@@ -481,7 +481,60 @@ migração com startup da aplicação.
 
 ### Q8 — Agente determinístico
 
-Pendente de implementação.
+Endpoint implementado: `POST /agente/perguntar`, protegido por JWT.
+
+O fluxo é um pipeline de uma passada, sem LLM:
+
+```
+pergunta → interpretar() → Intencao(campo, operador, valor)
+         → traduzir para filtros → ProdutosRepository → resposta JSON
+```
+
+Exemplo:
+
+```json
+{"pergunta": "Quais produtos estão com estoque abaixo de 10 unidades?"}
+```
+
+```json
+{
+  "pergunta": "Quais produtos estão com estoque abaixo de 10 unidades?",
+  "interpretacao": {
+    "campo": "quantidade_em_estoque",
+    "operador": "<",
+    "valor": 10
+  },
+  "total": 2,
+  "produtos": [
+    {"id": 2, "nome": "Caderno 200 folhas", "preco": "19.90", "quantidade_em_estoque": 8},
+    {"id": 3, "nome": "Mouse USB", "preco": "49.90", "quantidade_em_estoque": 0}
+  ]
+}
+```
+
+Padrões aceitos:
+
+| Pergunta | Interpretação |
+|---|---|
+| `estoque abaixo de 10` / `menor que 10` | `< 10` |
+| `estoque acima de 20` / `maior que 20` | `> 20` |
+| `estoque no máximo 10` / `até 10` | `<= 10` |
+| `estoque no mínimo 3` / `a partir de 3` | `>= 3` |
+| `estoque igual a 7` | `= 7` |
+| `estoque baixo` | `<= LOW_STOCK_THRESHOLD` |
+
+O parser normaliza maiúsculas e acentos antes de aplicar as regras. A intenção é
+traduzida para `estoque_min`/`estoque_max` respeitando o operador (ex.: `< 10` vira
+`estoque_max=9`), e a consulta reutiliza o `ProdutosRepository` da API.
+
+Pergunta fora do escopo retorna **422** com exemplos aceitos.
+
+Código: `app/agente/parser.py` e `app/api/v1/endpoints/agente.py`. Testes em
+`tests/test_agente.py`.
+
+**Limitação:** o agente cobre apenas estoque, uma condição por pergunta, sem contexto
+conversacional. É intencional: a Q8 pede o padrão de arquitetura, não NLP sofisticado. A
+Q9 descreve como o interpretador pode virar um LLM real sem mudar o executor.
 
 ### Q9 — LLM, function calling, MCP e guardrails
 
