@@ -38,6 +38,9 @@ Credenciais do seed:
 O seed também cria 5 produtos com estoques diferentes, úteis para testar filtros e o
 alerta do worker.
 
+> Estas credenciais são **apenas para desenvolvimento local**. Troque `JWT_SECRET` e as
+> senhas antes de qualquer uso real; o seed não deve ser usado em produção.
+
 ### Verificar se subiu
 
 ```bash
@@ -89,9 +92,16 @@ app/
     v1/
       router.py
       endpoints/
+        agregacao.py
+        agente.py
         auth.py
         health.py
         produtos.py
+  agente/
+    parser.py              # interpretação da Q8
+  integrations/
+    mock_services.py       # fontes simuladas da Q4
+    resiliencia.py         # timeout + retry
   db/
     base.py
     session.py             # engine + SessionFactory
@@ -113,7 +123,8 @@ mas não usa `Depends`/`Request`.
 
 ## Endpoints
 
-Todas as rotas de `/produtos` exigem `Authorization: Bearer <token>`.
+Todas as rotas de `/produtos` e `/agente` exigem `Authorization: Bearer <token>`.
+`/agregacao` é pública.
 
 | Método | Rota | Descrição |
 |---|---|---|
@@ -123,6 +134,8 @@ Todas as rotas de `/produtos` exigem `Authorization: Bearer <token>`.
 | GET | `/produtos/{id}` | busca por id (com cache) |
 | PATCH | `/produtos/{id}` | atualização parcial |
 | DELETE | `/produtos/{id}` | remove produto |
+| GET | `/agregacao/produtos/{id}/visao` | agregação paralela com timeout e retry (Q4) |
+| POST | `/agente/perguntar` | agente determinístico (Q8) |
 | GET | `/health` | liveness |
 | GET | `/health/live` | liveness alternativo |
 | GET | `/health/ready` | readiness (Postgres + Redis) |
@@ -156,7 +169,8 @@ curl -X POST http://localhost:8000/produtos \
 
 ## Testes
 
-Os testes rodam **sem Docker**, usando SQLite em memória, `fakeredis` e um `FakeArq`.
+São **34 testes**, todos rodando **sem Docker**, usando SQLite em memória, `fakeredis` e um
+`FakeArq`.
 
 ```bash
 uv sync
@@ -171,9 +185,11 @@ make check
 | `make check` | lint + typecheck + test |
 
 Cobrem: health, token válido/inválido, login (200/401), proteção das rotas, CRUD,
-paginação, filtros, validação de faixa e enfileiramento no POST/PATCH.
+paginação, filtros, validação de faixa, enfileiramento no POST/PATCH, agregação com falha
+parcial e o agente determinístico.
 
-O processamento real do job pelo worker foi validado manualmente em Docker (veja abaixo).
+O cache Redis e o processamento real do job pelo worker são validados manualmente em
+Docker (veja abaixo).
 
 ---
 
