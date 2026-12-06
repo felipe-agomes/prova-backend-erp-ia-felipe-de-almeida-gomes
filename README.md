@@ -68,9 +68,9 @@ O PDF tem 7 partes e 11 questões — a numeração pula a Questão 5.
 | 3 | Q6 | CRUD, JWT, filtros, cache e worker | ✅ Implementado |
 | 4 | Q7 | Docker e orquestração | ✅ Implementado |
 | 5 | Q8 | Agente determinístico sem LLM | ✅ Implementado |
-| 5 | Q9 | LLM, function calling, MCP e guardrails | A preencher |
+| 5 | Q9 | LLM, function calling, MCP e guardrails | ✅ Documentada |
 | 6 | Q10 | Perfil e avaliação de Go | ✅ Documentada |
-| 7 | Q11 | Portfólio | A preencher (dados pessoais) |
+| 7 | Q11 | Portfólio | ✅ Preenchida |
 
 ---
 
@@ -538,7 +538,89 @@ Q9 descreve como o interpretador pode virar um LLM real sem mudar o executor.
 
 ### Q9 — LLM, function calling, MCP e guardrails
 
-A preencher.
+A Q8 é determinística: `app/agente/parser.py` transforma a pergunta em uma
+`Intencao(campo, operador, valor)` e o endpoint usa essa intenção para consultar o
+`ProdutosRepository`. Não há LLM.
+
+A decisão central da Q9 é manter essa separação ao plugar um modelo:
+
+```
+pergunta
+  → interpretador/planner   ← hoje: regras; amanhã: LLM
+  → intenção/ação estruturada
+  → validação/execução
+  → JSON
+```
+
+O `interpretar()` atual é o ponto de extensão. Trocar regras por LLM significa substituir
+o componente que produz a intenção, não o endpoint, o repository ou as permissões.
+
+**Function calling**
+
+Hoje a intenção é `{campo, operador, valor}`. Para um LLM, o contrato evoluiria para
+ferramenta + argumentos:
+
+```json
+{
+  "name": "consultar_estoque_baixo",
+  "description": "Lista produtos com estoque igual ou abaixo de um limite. Use quando o usuário perguntar sobre falta, estoque baixo ou reposição.",
+  "parameters": {
+    "type": "object",
+    "properties": {"limite": {"type": "integer", "minimum": 0}},
+    "required": ["limite"],
+    "additionalProperties": false
+  }
+}
+```
+
+Esse schema seria gerado a partir de Pydantic, não escrito à mão. A descrição é escrita
+para o modelo, porque é ela que orienta a escolha da ferramenta. O backend valida os
+argumentos antes de qualquer consulta.
+
+A assimetria seria proposital: **muitas ferramentas de leitura, poucas de escrita**.
+Escrita teria validação, permissão e chave de idempotência.
+
+**MCP**
+
+Usaria MCP para **clientes externos** — copiloto, assistente de desktop, automação de
+outro time — descobrirem as mesmas ferramentas por um protocolo padrão. No agente interno,
+não: se o backend já tem a ferramenta em processo, um servidor MCP adicionaria salto de
+rede, latência e ponto de falha sem ganho.
+
+O servidor MCP ficaria atrás do gateway, chamaria as APIs/serviços internos e propagaria a
+identidade do usuário final. Ele não falaria com o banco e não implementaria regra de
+negócio; seria tradutor de protocolo.
+
+**Guardrails**
+
+A regra: o modelo propõe, o backend valida, o humano confirma o que é destrutivo.
+
+- lista fechada de ferramentas; nada de SQL livre;
+- argumentos validados pelo schema antes de executar;
+- permissão avaliada pelo usuário, não pelo agente;
+- ação destrutiva pede confirmação **fora da conversa**, porque o modelo consegue induzir
+  um “sim” na mensagem seguinte;
+- números vêm sempre do resultado da ferramenta, nunca do texto do modelo;
+- pergunta ambígua retorna “não entendi”, como o 422 atual, em vez de consultar no chute;
+- a interpretação volta na resposta, como já acontece hoje;
+- fallback para o `interpretar()` determinístico quando o modelo falhar ou vier com baixa
+  confiança.
+
+**Custo, latência e observabilidade**
+
+O que pesa não é a pergunta: é o **catálogo de ferramentas**, que vai em toda chamada. Por
+isso: cache do prompt fixo, catálogo filtrado por contexto e permissão, modelo pequeno para
+classificar e o grande só na dúvida, e regras antes do modelo. Timeout por chamada,
+orçamento total e teto de gasto por usuário.
+
+Registraria ferramenta escolhida, argumentos, tokens, custo, latência do modelo e da
+ferramenta, versão do prompt e taxa de “não entendi”. Prompt de ERP carrega dado de cliente
+e preço; log de conteúdo exige mascaramento, retenção curta e acesso restrito. O padrão é
+registrar metadados e `trace_id`, não o payload inteiro.
+
+**Limite atual:** MCP, tool calling formal e LLM são design, não implementação. O que existe
+é a separação entre interpretar e executar, que é justamente o que permite evoluir sem
+reescrever o domínio.
 
 ---
 
@@ -576,28 +658,41 @@ aprendendo.
 
 ## Parte 7 — Portfólio (Q11)
 
-> **A preencher com dados reais. Não inventar projeto nem resultado.**
+**GitHub:** https://github.com/felipe-AGomes
 
-**GitHub:** `[seu link]`
+**Projeto escolhido:** [job-scraper](https://github.com/felipe-AGomes/job-scraper)
 
-**Projeto escolhido:** `[nome + link]`
+**Problema que resolve:** extrair vagas de portais diferentes, que têm layouts, filtros e
+paginações próprias, e consolidar tudo em uma planilha. Em vez de um script por site, o
+scraper é configurado por conectores YAML: cada portal declara seus passos, seletores e
+campos, e o mesmo motor executa todos.
 
-- **Problema que resolve:** `[descreva em 3–5 linhas]`
-- **Principais decisões técnicas e por quê:** `[linguagem, banco, arquitetura,
-  autenticação, fila]`
-- **O que você faria diferente hoje:** `[testes desde o início, migrations,
-  observabilidade, segurança]`
+**Principais decisões e por quê:**
 
-Se não houver um projeto público que possa ser apresentado, este próprio repositório pode
-ser o mais representativo:
+- **Conectores YAML em vez de código por portal:** adicionar um site novo não exige mexer
+  no motor de scraping.
+- **Playwright/Chromium:** os portais dependem de JavaScript e iframes; um cliente HTTP
+  simples não daria conta.
+- **Locators declarativos** (`css`, `role`, `placeholder`, `text`) e ações (`click`, `fill`,
+  `inner_text`, `get_value`, `attribute`): o conector descreve o fluxo, não implementa
+  código.
+- **Placeholders em runtime** (`{{term}}`, `{{next_page}}`): o mesmo conector serve para
+  termos de busca e páginas diferentes.
+- **Um sheet por conector no XLSX:** resultados separados por portal, fáceis de conferir.
+- **Testes em dois níveis:** unitários para loader, replacers e relatório; E2E com Playwright
+  e HTML mocks para o fluxo de scraping.
+- **Termos de busca e relatórios fora do Git:** `find_job.json` e arquivos gerados ficam no
+  `.gitignore`.
 
-- **Problema:** API de produtos e estoque de um ERP, com autenticação, cache, fila e
-  worker.
-- **Decisões:** FastAPI assíncrono, PostgreSQL com SQLAlchemy/Alembic, Redis para cache,
-  `arq` para background, JWT e testes herméticos.
-- **O que faria diferente:** autorização por papel, exclusão lógica, histórico de
-  movimentação de estoque, observabilidade com métricas/tracing, CI e testes de
-  integração com Postgres real.
+**O que eu faria diferente hoje:**
+
+- persistir em banco em vez de XLSX, com deduplicação entre execuções;
+- agendamento (cron) e retry com backoff por portal;
+- rate limiting e detecção de mudança de layout: se um seletor para de encontrar
+  resultados, isso deveria gerar alerta, não planilha vazia;
+- logs estruturados e métricas por conector (duração, itens coletados, falhas);
+- testes de contrato reais por portal, além dos mocks de HTML;
+- remover os relatórios gerados do repositório e manter só exemplos (feito recentemente).
 
 ---
 
