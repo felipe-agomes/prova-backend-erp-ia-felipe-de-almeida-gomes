@@ -249,7 +249,6 @@ docker compose logs -f worker
 - deduplicação de alertas;
 - exclusão lógica no lugar da física;
 - histórico de movimentação de estoque;
-- idempotência nas escritas;
 - cache da listagem com invalidação por versão;
 - rate limiting;
 - métricas Prometheus e tracing OpenTelemetry;
